@@ -8,7 +8,9 @@ A one-click Low Power Mode switch in your Mac's menu bar.
 - A click changes only the power source you're on now. If you set *Only on Battery*, switching it on while plugged in and off again puts you back on *Only on Battery*.
 - It's tiny: about 25 MB of memory and no CPU when idle. It only wakes up when you click it or the power state changes.
 
-Works on macOS 13 Ventura and later, including macOS 26 Tahoe. Universal app for Apple Silicon and Intel.
+Made for **macOS 13 Ventura, 14 Sonoma and 15.0 Sequoia**, which have no quick Low Power Mode switch: there you have to go to System Settings › Battery every time. Universal app for Apple Silicon and Intel.
+
+> **On macOS Sequoia 15.1 or later (including macOS 26 Tahoe)** you probably don't need this. Apple added an Energy Mode control to Control Center ([Apple: About Power Modes on your Mac](https://support.apple.com/en-us/101613)). Low Power Bar still runs there if you prefer one click to opening Control Center.
 
 ## Install
 
