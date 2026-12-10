@@ -34,7 +34,7 @@ Or build it from source on your own Mac. This needs no Gatekeeper approval, beca
 ```sh
 brew tap retromadee/lowpowerbar https://github.com/Retromadee/LowPowerBar
 brew install --formula retromadee/lowpowerbar/lowpowerbar
-brew services start lowpowerbar   # start it now and at every login
+brew services start retromadee/lowpowerbar/lowpowerbar   # start now and at every login
 ```
 
 ## Permission
@@ -49,7 +49,7 @@ Nothing else gets admin rights. The rule is checked with `visudo` before it's in
 
 ## Uninstall
 
-Right-click the bolt › **Uninstall…**. This removes the permission rule and the login item and quits the app. Then move the app to the Trash, or run `brew uninstall --cask lowpowerbar` (or `brew services stop lowpowerbar && brew uninstall lowpowerbar`).
+Right-click the bolt › **Uninstall…**. This removes the permission rule and the login item and quits the app. Then move the app to the Trash, or run `brew uninstall --cask lowpowerbar` (or `brew services stop retromadee/lowpowerbar/lowpowerbar && brew uninstall --formula lowpowerbar`).
 
 ## Build it yourself
 
