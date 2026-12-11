@@ -313,6 +313,228 @@ enum BatteryIcon {
     }
 }
 
+// MARK: - Updates
+
+/// Checks GitHub for a newer release at launch and once a day, and installs it in place: downloads the
+/// DMG, checks the app inside is Low Power Bar at the expected version, swaps it in and reopens it.
+/// The only requests are for the public release page and DMG; nothing about the user is sent.
+final class Updater {
+    static let repo = "https://github.com/Retromadee/LowPowerBar"
+    static let bundleID = "io.github.retromadee.lowpowerbar"
+
+    enum State: Equatable { case idle, available(String), downloading, installing }
+
+    private(set) var state = State.idle
+    private(set) var notes = ""
+    private var timer: Timer?
+    private let defaults = UserDefaults.standard
+
+    static var current: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    }
+
+    func start() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.check(userInitiated: false) }
+        let t = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in
+            self?.check(userInitiated: false)
+        }
+        t.tolerance = 3600
+        timer = t
+    }
+
+    /// One HEAD request: GitHub redirects …/releases/latest to …/releases/tag/vX.Y.Z.
+    /// (Not the GitHub API, which rate-limits shared networks.)
+    func check(userInitiated: Bool) {
+        guard state != .downloading, state != .installing else { return }
+        var req = URLRequest(url: URL(string: Self.repo + "/releases/latest")!, timeoutInterval: 20)
+        req.httpMethod = "HEAD"
+        req.setValue("LowPowerBar/\(Self.current)", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { _, resp, _ in
+            let http = resp as? HTTPURLResponse
+            let tag = http?.statusCode == 200 ? http?.url.flatMap(Self.tag(fromReleasePage:)) : nil
+            DispatchQueue.main.async { self.finishCheck(tag: tag, userInitiated: userInitiated) }
+        }.resume()
+    }
+
+    private func finishCheck(tag: String?, userInitiated: Bool) {
+        guard let tag else {
+            if userInitiated { Self.say("Couldn't check for updates", "Low Power Bar couldn't reach GitHub. Check your internet connection and try again.") }
+            return
+        }
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        guard Self.isNewer(version, than: Self.current) else {
+            state = .idle
+            if userInitiated { Self.say("You're up to date", "Low Power Bar \(Self.current) is the newest version.") }
+            return
+        }
+        let isNew = state != .available(version)
+        state = .available(version)
+        // Pop up once per new version (or whenever asked); after that it waits in the menu.
+        let skipped = defaults.string(forKey: "skippedVersion") == version
+        let shown = defaults.string(forKey: "offeredVersion") == version
+        guard userInitiated || (isNew && !skipped && !shown) else { return }
+        defaults.set(version, forKey: "offeredVersion")
+        fetchNotes(tag: tag) { self.offer() }
+    }
+
+    /// The release notes from GitHub's API, if it answers. The update works without them.
+    private func fetchNotes(tag: String, then done: @escaping () -> Void) {
+        let url = URL(string: "https://api.github.com/repos/Retromadee/LowPowerBar/releases/tags/\(tag)")!
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let body = Self.plain(json?["body"] as? String ?? "")
+            DispatchQueue.main.async {
+                self.notes = body.count > 1200 ? String(body.prefix(1200)) + "…" : body
+                done()
+            }
+        }.resume()
+    }
+
+    func offer() {
+        guard case .available(let version) = state else { return }
+        if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+        let alert = NSAlert()
+        alert.messageText = "Low Power Bar \(version) is available"
+        var text = "You have version \(Self.current)."
+        if !notes.isEmpty { text += "\n\n" + notes }
+        let app = Bundle.main.bundleURL
+        if app.pathExtension != "app" {
+            // Built from source by the Homebrew formula: Homebrew does the update.
+            alert.informativeText = text + "\n\nYou installed Low Power Bar with Homebrew. To update, run this in Terminal:\n\nbrew upgrade lowpowerbar"
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+            return
+        }
+        alert.informativeText = text
+        alert.addButton(withTitle: "Install and Relaunch")
+        alert.addButton(withTitle: "Later")
+        alert.addButton(withTitle: "Skip This Version")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: install(version)
+        case .alertThirdButtonReturn:
+            defaults.set(version, forKey: "skippedVersion")
+            state = .idle
+        default: break
+        }
+    }
+
+    // MARK: Installing
+
+    private func install(_ version: String) {
+        let dmg = URL(string: "\(Self.repo)/releases/download/v\(version)/LowPowerBar-\(version).dmg")!
+        let app = Bundle.main.bundleURL
+        // Can't replace an app run from the DMG or from a folder we can't write to: download it instead.
+        guard !app.path.hasPrefix("/Volumes/"),
+              FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path) else {
+            NSWorkspace.shared.open(dmg)
+            return
+        }
+        state = .downloading
+        URLSession.shared.downloadTask(with: dmg) { file, resp, _ in
+            var staged: URL?
+            if let file, (resp as? HTTPURLResponse)?.statusCode == 200 {
+                let kept = FileManager.default.temporaryDirectory.appendingPathComponent("LowPowerBar-update.dmg")
+                try? FileManager.default.removeItem(at: kept)
+                if (try? FileManager.default.moveItem(at: file, to: kept)) != nil {
+                    DispatchQueue.main.async { self.state = .installing }
+                    staged = Self.stage(dmg: kept, version: version)
+                    try? FileManager.default.removeItem(at: kept)
+                }
+            }
+            DispatchQueue.main.async {
+                guard let staged else {
+                    self.state = .available(version)
+                    Self.say("The update couldn't be installed", "You can download Low Power Bar \(version) from GitHub instead.")
+                    NSWorkspace.shared.open(URL(string: "\(Self.repo)/releases/latest")!)
+                    return
+                }
+                self.relaunch(replacing: app, with: staged)
+            }
+        }.resume()
+    }
+
+    /// Mounts the DMG, checks the app inside is Low Power Bar at the expected version with a valid
+    /// signature, and copies it out next to the temp folder.
+    static func stage(dmg: URL, version: String) -> URL? {
+        let fm = FileManager.default
+        let mount = fm.temporaryDirectory.appendingPathComponent("lowpowerbar-mount-\(UUID().uuidString)")
+        guard (try? fm.createDirectory(at: mount, withIntermediateDirectories: true)) != nil,
+              run("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path])
+        else { return nil }
+        defer {
+            run("/usr/bin/hdiutil", ["detach", mount.path, "-force"])
+            try? fm.removeItem(at: mount)
+        }
+        let src = mount.appendingPathComponent("LowPowerBar.app")
+        guard let info = Bundle(url: src)?.infoDictionary,
+              info["CFBundleIdentifier"] as? String == bundleID,
+              info["CFBundleShortVersionString"] as? String == version,
+              run("/usr/bin/codesign", ["--verify", "--deep", src.path]) else { return nil }
+        let staged = fm.temporaryDirectory.appendingPathComponent("LowPowerBar-\(version).app")
+        try? fm.removeItem(at: staged)
+        return run("/usr/bin/ditto", [src.path, staged.path]) ? staged : nil
+    }
+
+    /// A small script waits for this app to quit, swaps in the new one and opens it.
+    private func relaunch(replacing old: URL, with new: URL) {
+        let script = """
+        while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done
+        rm -rf "$1" && mv "$2" "$1" && xattr -dr com.apple.quarantine "$1" 2>/dev/null; open "$1"
+        """
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", script, "sh", old.path, new.path]
+        do { try p.run() } catch {
+            state = .idle
+            return
+        }
+        NSApp.terminate(nil)
+    }
+
+    // MARK: Helpers
+
+    /// "…/releases/tag/v1.4.0" → "v1.4.0".
+    static func tag(fromReleasePage url: URL) -> String? {
+        let parts = url.pathComponents
+        guard let i = parts.lastIndex(of: "tag"), i + 1 < parts.count else { return nil }
+        return parts[i + 1]
+    }
+
+    /// "1.10.0" is newer than "1.9.2".
+    static func isNewer(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }
+        let y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+            if l != r { return l > r }
+        }
+        return false
+    }
+
+    /// Release notes are Markdown; an alert shows plain text. Drops the install line (the button does that).
+    static func plain(_ md: String) -> String {
+        md.components(separatedBy: "\n")
+            .filter { !$0.hasPrefix("**Install") }
+            .joined(separator: "\n")
+            .replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: "**", with: "")
+            .replacingOccurrences(of: "`", with: "")
+            .replacingOccurrences(of: "\n- ", with: "\n• ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func say(_ title: String, _ text: String) {
+        if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+}
+
 // MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -324,6 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var psSource: CFRunLoopSource?
     let isBundled = Bundle.main.bundleURL.pathExtension == "app"   // false when installed by Homebrew formula
     let defaults = UserDefaults.standard
+    let updater = Updater()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         menu.delegate = self
@@ -353,6 +576,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let ok = Rule.isInstalled()
             DispatchQueue.main.async { self.ruleOK = ok; if !ok { self.runSetup() } }
         }
+        updater.start()
     }
 
     func refresh() {
@@ -452,6 +676,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ m: NSMenu) {
         m.removeAllItems()
+        switch updater.state {
+        case .available(let v):
+            let up = add(m, "Update Available: Version \(v)…", #selector(offerUpdate))
+            up.attributedTitle = NSAttributedString(string: up.title,
+                attributes: [.font: NSFont.menuFont(ofSize: 0).bold])
+            m.addItem(.separator())
+        case .downloading: info(m, "Downloading Update…"); m.addItem(.separator())
+        case .installing: info(m, "Installing Update…"); m.addItem(.separator())
+        case .idle: break
+        }
         let lpm = ProcessInfo.processInfo.isLowPowerModeEnabled
         let batt = Batt.status()
 
@@ -497,6 +731,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(prefs, "Open at Login", #selector(toggleLogin)).state =
                 SMAppService.mainApp.status == .enabled ? .on : .off
         }
+        add(prefs, "Check for Updates…", #selector(checkForUpdates))
         if !ruleOK { add(prefs, "Set Up Permission…", #selector(setupFromMenu)) }
         prefs.addItem(.separator())
         add(prefs, "Uninstall…", #selector(uninstall))
@@ -612,6 +847,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func setupFromMenu() { runSetup() }
+    @objc func offerUpdate() { updater.offer() }
+    @objc func checkForUpdates() { updater.check(userInitiated: true) }
 
     @objc func toggleLogin() {
         let svc = SMAppService.mainApp

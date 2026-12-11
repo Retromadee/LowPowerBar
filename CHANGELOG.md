@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0 (2026-12-11)
+- Updates inside the app. Low Power Bar checks GitHub at launch and once a day. When a new version is out it shows what's new with **Install and Relaunch**, **Later** and **Skip This Version**, and the menu shows **Update Available** until you install it. Installing downloads the DMG, checks it's Low Power Bar at the right version with a valid signature, swaps it in and reopens. No trip to GitHub, no "Open Anyway" again.
+- **Options › Check for Updates…** checks any time.
+- Homebrew source installs are told to run `brew upgrade lowpowerbar`; the cask is marked `auto_updates`.
+
 ## 1.3.0 (2026-12-11)
 - Charge Limit for macOS Sequoia and earlier, through [batt](https://github.com/charlie0129/batt): 80/85/90/95% or Off, "Charge to 100% Once", and "Charging to / Charged to 80% Limit" in the menu. The section explains how to install batt when it's missing.
 

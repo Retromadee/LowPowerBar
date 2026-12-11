@@ -9,6 +9,8 @@ cask "lowpowerbar" do
 
   depends_on macos: ">= :ventura"
 
+  auto_updates true
+
   app "LowPowerBar.app"
 
   uninstall quit: "io.github.retromadee.lowpowerbar"

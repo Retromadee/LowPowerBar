@@ -54,6 +54,10 @@ Then click the battery › **Charge Limit** and pick 80%, 85%, 90%, 95% or Off. 
 
 Low Power Bar only runs batt's commands. batt's own service does the charge control and keeps up with Apple's firmware changes. It runs on Apple Silicon MacBooks. To remove it: set the limit to Off, then run `sudo brew services stop batt && brew uninstall batt`.
 
+## Updates
+
+Low Power Bar checks for a new version at launch and once a day. When one is out, it shows what's new and offers **Install and Relaunch**: it downloads the update, swaps it in and reopens, without going to GitHub. You can also use **Options › Check for Updates…**. The check asks GitHub for the latest release number and nothing else; no data about you is sent. Installed from source with Homebrew? Run `brew upgrade lowpowerbar`.
+
 ## Permission
 
 macOS only lets an administrator change Low Power Mode (`pmset`). On first launch, Low Power Bar asks for your password once and adds `/etc/sudoers.d/lowpowerbar`. That rule lets your user run exactly these commands without a password:
