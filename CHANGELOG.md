@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.2.0 (2026-12-11)
+- Clicking the battery opens the menu, like the system battery icon. Low Power Mode is switched from the menu.
+- The percentage is always inside the battery. Removed the Show Percentage, Percentage Inside Battery and Click Opens This Menu options.
+
+## 1.1.0 (2026-12-11)
+- Battery status, so the app can replace the system battery icon: percentage inside the battery (macOS 27 Golden Gate style), fill matching the charge, bolt while charging, plug when on power, yellow in Low Power Mode, red when low.
+- Menu shows time remaining or until full, power source, battery condition, capacity and cycle count.
+- Low Power Mode schedule moved to a "Turn On Automatically" submenu.
+- Open at Login is turned on at first launch.
+
+## 1.0.0 (2026-12-11)
+- First release: one-click Low Power Mode switch for the menu bar.
+- Changes only the current power source, so "Only on Battery" survives toggling while plugged in.
+- Same four modes as System Settings › Battery.
+- One-time password prompt installs a sudoers rule limited to `pmset lowpowermode 0/1`.
+- DMG and Homebrew (cask and source formula).
