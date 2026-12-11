@@ -519,6 +519,7 @@ final class Updater {
             .filter { !$0.hasPrefix("**Install") }
             .joined(separator: "\n")
             .replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: #"(?m)^#+ +"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: "**", with: "")
             .replacingOccurrences(of: "`", with: "")
             .replacingOccurrences(of: "\n- ", with: "\n• ")
