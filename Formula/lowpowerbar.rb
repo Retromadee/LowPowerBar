@@ -1,7 +1,7 @@
 class Lowpowerbar < Formula
   desc "Battery status and Low Power Mode switch for the menu bar"
   homepage "https://github.com/Retromadee/LowPowerBar"
-  url "https://github.com/Retromadee/LowPowerBar/archive/refs/tags/v1.2.1.tar.gz"
+  url "https://github.com/Retromadee/LowPowerBar/archive/refs/tags/v1.3.0.tar.gz"
   sha256 "12f87f1336b2b7384aea6c49b543694a12b042d24c62bef97f3108cb3642ffde"
   license "MIT"
 

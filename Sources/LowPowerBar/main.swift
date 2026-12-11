@@ -209,6 +209,52 @@ struct Health {
     }
 }
 
+// MARK: - Charge limit (uses batt, https://github.com/charlie0129/batt)
+
+/// macOS Sequoia has no charge limit (Apple added one in Tahoe 26.4), so Low Power Bar drives
+/// batt, an open source tool whose root service controls the charging hardware. batt keeps up
+/// with Apple's firmware changes; Low Power Bar only runs its commands.
+enum Batt {
+    static let path: String? = ["/opt/homebrew/bin/batt", "/usr/local/bin/batt"]
+        .first { FileManager.default.isExecutableFile(atPath: $0) }
+
+    struct Status {
+        var limit: Int              // 100 = no limit
+        var allowCharging: Bool     // false while holding at the limit
+        var pluggedIn: Bool
+        var minutesToLimit: Int?
+        var chargingOnce: Bool      // a one-time full charge is in progress
+        var supported: Bool         // this Mac's firmware allows charge control
+        var limitActive: Bool { supported && limit < 100 }
+    }
+
+    /// About 20 ms: batt answers from its running service.
+    static func status() -> Status? {
+        guard let path else { return nil }
+        var data = Data()
+        guard run(path, ["status", "--json"], output: &data),
+              let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let conf = j["configuration"] as? [String: Any],
+              let ch = j["charging"] as? [String: Any]
+        else { return nil }
+        let bat = j["battery"] as? [String: Any]
+        let compat = j["compatibility"] as? [String: Any]
+        let enabled = conf["enabled"] as? Bool ?? false
+        let minutes = bat?["timeToLimitMinutes"] as? Int
+        return Status(limit: enabled ? conf["upperLimitPercent"] as? Int ?? 100 : 100,
+                      allowCharging: ch["allowCharging"] as? Bool ?? true,
+                      pluggedIn: ch["pluggedIn"] as? Bool ?? false,
+                      minutesToLimit: (minutes ?? 0) > 0 ? minutes : nil,
+                      chargingOnce: conf["chargeOnceTargetPercent"] as? Int != nil,
+                      supported: compat?["chargingControl"] as? Bool ?? true)
+    }
+
+    static func exec(_ args: [String]) -> Bool {
+        guard let path else { return false }
+        return run(path, args)
+    }
+}
+
 /// Draws the battery like macOS 27 Golden Gate / iOS: the percentage sits inside the battery,
 /// cut out of the fill. Yellow in Low Power Mode, red when low, bolt while charging,
 /// plug when on power but not charging.
@@ -407,6 +453,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ m: NSMenu) {
         m.removeAllItems()
         let lpm = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let batt = Batt.status()
 
         if let b = Battery.read() {
             let title = NSMutableAttributedString(string: "Battery",
@@ -415,7 +462,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.secondaryLabelColor]))
             let head = info(m, "")
             head.attributedTitle = title
-            info(m, b.status)
+            info(m, chargeStatus(b, batt))
             info(m, "Power Source: \(b.onAC ? "Power Adapter" : "Battery")")
             m.addItem(.separator())
         }
@@ -434,6 +481,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let schedule = NSMenuItem(title: "Turn On Automatically", action: nil, keyEquivalent: "")
         schedule.submenu = sub
         m.addItem(schedule)
+
+        if Battery.read() != nil { addChargeLimit(m, batt) }
 
         if let h = Health.cached {
             m.addItem(.separator())
@@ -457,6 +506,88 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(m, "Battery Settings…", #selector(openSettings))
         m.addItem(.separator())
         add(m, "Quit Low Power Bar", #selector(NSApplication.terminate(_:)), key: "q").target = NSApp
+    }
+
+    /// Same wording as the system battery menu on Macs with a charge limit.
+    func chargeStatus(_ b: Battery, _ batt: Batt.Status?) -> String {
+        guard let batt, batt.limitActive, b.onAC, !batt.chargingOnce else { return b.status }
+        if b.charging {
+            let t = batt.minutesToLimit.map { String(format: " · %d:%02d until limit", $0 / 60, $0 % 60) } ?? ""
+            return "Charging to \(batt.limit)% Limit\(t)"
+        }
+        return b.percent >= batt.limit - 3 ? "Charged to \(batt.limit)% Limit" : "Not Charging"
+    }
+
+    func addChargeLimit(_ m: NSMenu, _ batt: Batt.Status?) {
+        m.addItem(.separator())
+        guard Batt.path != nil else {
+            add(m, "Charge Limit…", #selector(explainChargeLimit))
+            return
+        }
+        guard let batt else {
+            add(m, "Charge Limit: batt service not running…", #selector(explainChargeLimit))
+            return
+        }
+        guard batt.supported else {
+            info(m, "Charge Limit: not supported on this Mac")
+            return
+        }
+        let sub = NSMenu()
+        for pct in [80, 85, 90, 95] {
+            let mi = add(sub, "\(pct)%", #selector(setLimit(_:)))
+            mi.tag = pct
+            mi.state = batt.limit == pct ? .on : .off
+        }
+        let off = add(sub, "Off (Charge to 100%)", #selector(setLimit(_:)))
+        off.tag = 100
+        off.state = batt.limit >= 100 ? .on : .off
+        if batt.limitActive {
+            sub.addItem(.separator())
+            if batt.chargingOnce {
+                add(sub, "Cancel Full Charge", #selector(cancelFullCharge))
+            } else {
+                add(sub, "Charge to 100% Once", #selector(fullChargeOnce))
+            }
+        }
+        let item = NSMenuItem(title: batt.limitActive ? "Charge Limit: \(batt.limit)%" : "Charge Limit: Off",
+                              action: nil, keyEquivalent: "")
+        item.submenu = sub
+        m.addItem(item)
+    }
+
+    func battCommand(_ args: [String]) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let ok = Batt.exec(args)
+            DispatchQueue.main.async {
+                if !ok { NSSound.beep() }
+                self.refresh()
+            }
+        }
+    }
+
+    @objc func setLimit(_ sender: NSMenuItem) { battCommand(["limit", String(sender.tag)]) }
+    @objc func fullChargeOnce() { battCommand(["charge", "full"]) }
+    @objc func cancelFullCharge() { battCommand(["charge", "cancel"]) }
+
+    @objc func explainChargeLimit() {
+        activate()
+        let alert = NSAlert()
+        alert.messageText = "Charge Limit needs batt"
+        alert.informativeText = """
+        macOS Sequoia and earlier have no built-in charge limit. Low Power Bar uses batt, a free open \
+        source tool, to stop charging at 80–95%. Install it once in Terminal:
+
+        brew install batt
+        sudo brew services start batt
+
+        Then open this menu again.
+        """
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "About batt")
+        if alert.runModal() == .alertSecondButtonReturn,
+           let url = URL(string: "https://github.com/charlie0129/batt") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     /// Health changes slowly; refresh it in the background after the menu closes, ready for next time.

@@ -4,7 +4,7 @@ Your battery status and Low Power Mode controls in one menu bar icon, so it can 
 
 - **Battery percentage inside the battery**, like macOS 27 Golden Gate and iOS.
 - The icon fills to your real charge, shows a bolt while charging and a plug when plugged in, turns **yellow in Low Power Mode** and red when low.
-- **Click** the battery for the menu: percentage, time remaining or until full, power source, a **Low Power Mode** switch, the same Low Power Mode schedule as System Settings (*Never*, *Always*, *Only on Battery*, *Only on Power Adapter*), and battery condition, maximum capacity and cycle count (the same figures System Settings shows).
+- **Click** the battery for the menu: percentage, time remaining or until full, power source, a **Low Power Mode** switch, the same Low Power Mode schedule as System Settings (*Never*, *Always*, *Only on Battery*, *Only on Power Adapter*), and battery condition, maximum capacity and cycle count (the same figures System Settings shows), and an optional **charge limit** (see below).
 - The Low Power Mode switch changes only the power source you're on now, so an *Only on Battery* setup survives a quick toggle while plugged in.
 - It's tiny: about 25 MB of memory and no CPU when idle. It only wakes up when macOS reports a battery change or you click it.
 
@@ -40,6 +40,19 @@ brew tap retromadee/lowpowerbar https://github.com/Retromadee/LowPowerBar
 brew install --formula retromadee/lowpowerbar/lowpowerbar
 brew services start retromadee/lowpowerbar/lowpowerbar   # start now and at every login
 ```
+
+## Charge Limit (80%)
+
+macOS Sequoia and earlier have no charge limit (Apple added one in macOS Tahoe 26.4). Low Power Bar adds one through [batt](https://github.com/charlie0129/batt), a free open source tool that controls the charging hardware. Install batt once:
+
+```sh
+brew install batt
+sudo brew services start batt
+```
+
+Then click the battery › **Charge Limit** and pick 80%, 85%, 90%, 95% or Off. While the limit holds, the menu shows "Charged to 80% Limit", and **Charge to 100% Once** gives you a full charge before a trip without changing the limit.
+
+Low Power Bar only runs batt's commands. batt's own service does the charge control and keeps up with Apple's firmware changes. It runs on Apple Silicon MacBooks. To remove it: set the limit to Off, then run `sudo brew services stop batt && brew uninstall batt`.
 
 ## Permission
 

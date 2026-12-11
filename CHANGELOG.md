@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0 (2026-12-11)
+- Charge Limit for macOS Sequoia and earlier, through [batt](https://github.com/charlie0129/batt): 80/85/90/95% or Off, "Charge to 100% Once", and "Charging to / Charged to 80% Limit" in the menu. The section explains how to install batt when it's missing.
+
 ## 1.2.1 (2026-12-11)
 - Fix: battery condition and maximum capacity now match System Settings and System Information. 1.1.0 and 1.2.0 estimated them from raw battery-controller values and could show "Normal" and a higher capacity than macOS reports.
 
