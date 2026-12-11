@@ -1,7 +1,7 @@
 class Lowpowerbar < Formula
-  desc "Menu bar switch for macOS Low Power Mode"
+  desc "Battery status and Low Power Mode switch for the menu bar"
   homepage "https://github.com/Retromadee/LowPowerBar"
-  url "https://github.com/Retromadee/LowPowerBar/archive/refs/tags/v1.0.0.tar.gz"
+  url "https://github.com/Retromadee/LowPowerBar/archive/refs/tags/v1.1.0.tar.gz"
   sha256 "b30118a291cbbc67b901c3fd17455ebef1bbbbaf4e66b38c3c8e9419424d275c"
   license "MIT"
 

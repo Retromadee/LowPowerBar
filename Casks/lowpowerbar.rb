@@ -1,10 +1,10 @@
 cask "lowpowerbar" do
-  version "1.0.0"
-  sha256 "03a14e8067933b807b2ee1cd7f835f2c330d4c5cdb988d5420d8ec5dc9fab26a"
+  version "1.1.0"
+  sha256 "e94e7aa38c4006ebe7e48fa3b64ec14a3c4236ec588f910bdac66eec955f444e"
 
   url "https://github.com/Retromadee/LowPowerBar/releases/download/v#{version}/LowPowerBar-#{version}.dmg"
   name "Low Power Bar"
-  desc "Menu bar switch for macOS Low Power Mode"
+  desc "Battery status and Low Power Mode switch for the menu bar"
   homepage "https://github.com/Retromadee/LowPowerBar"
 
   depends_on macos: ">= :ventura"

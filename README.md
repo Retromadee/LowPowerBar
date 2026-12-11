@@ -1,12 +1,14 @@
 # Low Power Bar
 
-A one-click Low Power Mode switch in your Mac's menu bar.
+Your battery status and a one-click Low Power Mode switch in one menu bar icon, so it can replace the system battery icon.
 
-- **Click** the bolt to turn Low Power Mode on or off.
-- **Right-click** to pick the same modes as System Settings › Battery: *Never*, *Always*, *Only on Battery*, *Only on Power Adapter*.
-- The bolt turns yellow while Low Power Mode is on. It also updates when you change the mode anywhere else (System Settings, Control Center, plugging in the charger).
-- A click changes only the power source you're on now. If you set *Only on Battery*, switching it on while plugged in and off again puts you back on *Only on Battery*.
-- It's tiny: about 25 MB of memory and no CPU when idle. It only wakes up when you click it or the power state changes.
+- **Battery percentage inside the battery**, like macOS 27 Golden Gate and iOS. You can switch to the classic look with the number beside the battery (Options › Percentage Inside Battery), or hide the number.
+- The icon fills to your real charge, shows a bolt while charging and a plug when plugged in, turns **yellow in Low Power Mode** and red when low.
+- **Click** to turn Low Power Mode on or off. **Right-click** for the menu: percentage, time remaining or until full, power source, battery condition, capacity and cycle count, and the same Low Power Mode schedule as System Settings (*Never*, *Always*, *Only on Battery*, *Only on Power Adapter*). Prefer clicking to open the menu? Turn on Options › Click Opens This Menu.
+- A click changes Low Power Mode only for the power source you're on now, so an *Only on Battery* setup survives a quick toggle while plugged in.
+- It's tiny: about 25 MB of memory and no CPU when idle. It only wakes up when macOS reports a battery change or you click it.
+
+To avoid two battery icons, turn off the system one: **System Settings › Control Center › Battery › Show in Menu Bar** (on macOS 13: Control Centre › Battery › Show in Menu Bar).
 
 Made for **macOS 13 Ventura, 14 Sonoma and 15.0 Sequoia**, which have no quick Low Power Mode switch: there you have to go to System Settings › Battery every time. Universal app for Apple Silicon and Intel.
 
