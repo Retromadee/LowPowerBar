@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1 (2026-12-11)
+- Fix: battery condition and maximum capacity now match System Settings and System Information. 1.1.0 and 1.2.0 estimated them from raw battery-controller values and could show "Normal" and a higher capacity than macOS reports.
+
 ## 1.2.0 (2026-12-11)
 - Clicking the battery opens the menu, like the system battery icon. Low Power Mode is switched from the menu.
 - The percentage is always inside the battery. Removed the Show Percentage, Percentage Inside Battery and Click Opens This Menu options.

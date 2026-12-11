@@ -141,7 +141,6 @@ struct Battery {
     var onAC: Bool
     var charged: Bool
     var minutes: Int?        // to empty on battery, to full while charging; nil while macOS is calculating
-    var condition: String?   // "Good", "Fair", "Poor"… as IOKit reports it
 
     static func read() -> Battery? {
         guard let snap = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
@@ -159,8 +158,7 @@ struct Battery {
             let charged = d[kIOPSIsChargedKey] as? Bool ?? (onAC && !charging && pct >= 100)
             let t = (charging ? d[kIOPSTimeToFullChargeKey] : d[kIOPSTimeToEmptyKey]) as? Int ?? -1
             return Battery(percent: min(100, Swift.max(0, pct)), charging: charging, onAC: onAC,
-                           charged: charged, minutes: t > 0 ? t : nil,
-                           condition: d["BatteryHealth"] as? String)
+                           charged: charged, minutes: t > 0 ? t : nil)
         }
         return nil
     }
@@ -173,19 +171,41 @@ struct Battery {
         return minutes.map { "\(hm($0)) remaining" } ?? "Calculating Time Remaining…"
     }
 
-    /// Cycle count and capacity compared with new, read from the battery controller.
-    static func health() -> (cycles: Int, capacity: Int)? {
-        let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
-        guard svc != 0 else { return nil }
-        defer { IOObjectRelease(svc) }
-        func num(_ key: String) -> Int? {
-            IORegistryEntryCreateCFProperty(svc, key as CFString, kCFAllocatorDefault, 0)?
-                .takeRetainedValue() as? Int
+}
+
+/// Battery health exactly as System Settings and System Information report it.
+/// Read with system_profiler (about 0.15 s) off the main thread and cached, so the menu opens instantly.
+struct Health {
+    var condition: String     // "Normal" or "Service Recommended"
+    var maxCapacity: String   // e.g. "76%"; empty on Macs that don't report it
+    var cycles: Int
+
+    static var cached: Health?
+    static var loading = false
+
+    static func reload() {
+        guard !loading else { return }
+        loading = true
+        DispatchQueue.global(qos: .utility).async {
+            var data = Data()
+            var found: Health?
+            if run("/usr/sbin/system_profiler", ["SPPowerDataType", "-json"], output: &data),
+               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let items = root["SPPowerDataType"] as? [[String: Any]] {
+                for e in items {
+                    guard let i = e["sppower_battery_health_info"] as? [String: Any] else { continue }
+                    let raw = i["sppower_battery_health"] as? String ?? ""
+                    found = Health(
+                        condition: raw.isEmpty || raw == "Good" ? "Normal" : "Service Recommended",
+                        maxCapacity: i["sppower_battery_health_maximum_capacity"] as? String ?? "",
+                        cycles: i["sppower_battery_cycle_count"] as? Int ?? 0)
+                }
+            }
+            DispatchQueue.main.async {
+                if let found { cached = found }
+                loading = false
+            }
         }
-        guard let cycles = num("CycleCount"), let design = num("DesignCapacity"), design > 0,
-              let full = num("NominalChargeCapacity") ?? num("AppleRawMaxCapacity")
-        else { return nil }
-        return (cycles, min(100, Int((Double(full) / Double(design) * 100).rounded())))
     }
 }
 
@@ -276,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             psSource = src
         }
         refresh()
+        if Battery.read() != nil { Health.reload() }
 
         if isBundled && !defaults.bool(forKey: "didOfferLogin") {
             defaults.set(true, forKey: "didOfferLogin")
@@ -414,12 +435,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         schedule.submenu = sub
         m.addItem(schedule)
 
-        if let h = Battery.health() {
+        if let h = Health.cached {
             m.addItem(.separator())
-            let cond = Battery.read()?.condition
-            let condText = cond == nil || cond == "Good" ? "Normal" : "Service Recommended"
-            info(m, "Condition: \(condText)")
-            info(m, "Capacity: \(h.capacity)% of new · \(h.cycles) cycles")
+            info(m, "Condition: \(h.condition)")
+            if !h.maxCapacity.isEmpty { info(m, "Maximum Capacity: \(h.maxCapacity)") }
+            info(m, "Cycle Count: \(h.cycles)")
         }
 
         m.addItem(.separator())
@@ -437,6 +457,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(m, "Battery Settings…", #selector(openSettings))
         m.addItem(.separator())
         add(m, "Quit Low Power Bar", #selector(NSApplication.terminate(_:)), key: "q").target = NSApp
+    }
+
+    /// Health changes slowly; refresh it in the background after the menu closes, ready for next time.
+    func menuDidClose(_ m: NSMenu) {
+        if Health.cached != nil { Health.reload() }
     }
 
     @discardableResult

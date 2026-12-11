@@ -4,7 +4,7 @@ Your battery status and Low Power Mode controls in one menu bar icon, so it can 
 
 - **Battery percentage inside the battery**, like macOS 27 Golden Gate and iOS.
 - The icon fills to your real charge, shows a bolt while charging and a plug when plugged in, turns **yellow in Low Power Mode** and red when low.
-- **Click** the battery for the menu: percentage, time remaining or until full, power source, a **Low Power Mode** switch, the same Low Power Mode schedule as System Settings (*Never*, *Always*, *Only on Battery*, *Only on Power Adapter*), and battery condition, capacity and cycle count.
+- **Click** the battery for the menu: percentage, time remaining or until full, power source, a **Low Power Mode** switch, the same Low Power Mode schedule as System Settings (*Never*, *Always*, *Only on Battery*, *Only on Power Adapter*), and battery condition, maximum capacity and cycle count (the same figures System Settings shows).
 - The Low Power Mode switch changes only the power source you're on now, so an *Only on Battery* setup survives a quick toggle while plugged in.
 - It's tiny: about 25 MB of memory and no CPU when idle. It only wakes up when macOS reports a battery change or you click it.
 
