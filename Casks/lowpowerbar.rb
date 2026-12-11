@@ -1,6 +1,6 @@
 cask "lowpowerbar" do
-  version "1.3.0"
-  sha256 "d36ed263d6db2b5339edb1ac58e5c8c48d488cd8a190e9b833a1653e29e3839b"
+  version "1.4.0"
+  sha256 "4186061b0f0f8e994b9c89e6245f8b86dfaabf8ad3bd9b2619fa030f78997a38"
 
   url "https://github.com/Retromadee/LowPowerBar/releases/download/v#{version}/LowPowerBar-#{version}.dmg"
   name "Low Power Bar"
