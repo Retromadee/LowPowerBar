@@ -43,6 +43,8 @@ sudo brew services start batt
 
 Then click the battery › **Charge Limit** and pick 80%. Before a trip, use **Charge to 100% Once**.
 
+If your Mac is ever plugged in but not charging below the limit, Low Power Bar tells you and offers **Resume Charging**, which also stops it happening again.
+
 ## Updates
 
 Updates come inside the app: when there's a new version, it asks and installs it for you.
