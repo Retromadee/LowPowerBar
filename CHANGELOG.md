@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.1 (2026-12-18)
+- Warns when your Mac is plugged in, below the charge limit and not charging for more than a couple of minutes. batt can leave charging off after the Mac sleeps, so a battery could drain on the charger. The warning offers **Resume Charging** (charges to the limit now and stops batt turning charging off before sleep), **Turn Off Charge Limit** or **Ignore**, and the menu shows **Plugged In but Not Charging** with **Resume Charging** until it's fixed.
+
 ## 1.4.0 (2026-12-11)
 - Updates inside the app. Low Power Bar checks GitHub at launch and once a day. When a new version is out it shows what's new with **Install and Relaunch**, **Later** and **Skip This Version**, and the menu shows **Update Available** until you install it. Installing downloads the DMG, checks it's Low Power Bar at the right version with a valid signature, swaps it in and reopens. No trip to GitHub, no "Open Anyway" again.
 - **Options › Check for Updates…** checks any time.

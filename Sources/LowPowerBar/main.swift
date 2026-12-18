@@ -220,6 +220,8 @@ enum Batt {
 
     struct Status {
         var limit: Int              // 100 = no limit
+        var lower: Int              // charging restarts below this
+        var cutsBeforeSleep: Bool   // batt turns charging off before every sleep
         var allowCharging: Bool     // false while holding at the limit
         var pluggedIn: Bool
         var minutesToLimit: Int?
@@ -241,7 +243,10 @@ enum Batt {
         let compat = j["compatibility"] as? [String: Any]
         let enabled = conf["enabled"] as? Bool ?? false
         let minutes = bat?["timeToLimitMinutes"] as? Int
-        return Status(limit: enabled ? conf["upperLimitPercent"] as? Int ?? 100 : 100,
+        let limit = enabled ? conf["upperLimitPercent"] as? Int ?? 100 : 100
+        return Status(limit: limit,
+                      lower: conf["lowerLimitPercent"] as? Int ?? limit - 2,
+                      cutsBeforeSleep: conf["disableChargingPreSleep"] as? Bool ?? false,
                       allowCharging: ch["allowCharging"] as? Bool ?? true,
                       pluggedIn: ch["pluggedIn"] as? Bool ?? false,
                       minutesToLimit: (minutes ?? 0) > 0 ? minutes : nil,
@@ -548,6 +553,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let isBundled = Bundle.main.bundleURL.pathExtension == "app"   // false when installed by Homebrew formula
     let defaults = UserDefaults.standard
     let updater = Updater()
+    /// When the Mac was first seen plugged in, below the charge limit and not charging.
+    var stalledSince: Date?
+    var stallWarned = false
+    var stallTimer: Timer?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         menu.delegate = self
@@ -578,6 +587,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async { self.ruleOK = ok; if !ok { self.runSetup() } }
         }
         updater.start()
+        // Nothing changes while charging is stuck, so macOS sends no battery notification: check every minute.
+        let t = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.checkStall() }
+        t.tolerance = 15
+        stallTimer = t
+    }
+
+    // MARK: Charging stuck
+
+    /// batt can leave charging off after the Mac sleeps (see "Resume Charging"). About two minutes of
+    /// grace: batt itself waits about a minute after waking before it turns charging back on.
+    var isStalled: Bool { stalledSince.map { Date().timeIntervalSince($0) >= 150 } ?? false }
+
+    func checkStall() {
+        guard let b = Battery.read(), b.onAC, !b.charging, !b.charged, Batt.path != nil else {
+            stalledSince = nil; stallWarned = false; return
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let batt = Batt.status()
+            DispatchQueue.main.async { self.updateStall(b, batt) }
+        }
+    }
+
+    func updateStall(_ b: Battery, _ batt: Batt.Status?) {
+        guard let batt, batt.limitActive, b.percent < (batt.chargingOnce ? batt.limit : batt.lower) else {
+            stalledSince = nil; stallWarned = false; return
+        }
+        if stalledSince == nil { stalledSince = Date() }
+        guard isStalled, !stallWarned else { return }
+        stallWarned = true
+        warnStall(b)
+    }
+
+    func warnStall(_ b: Battery) {
+        activate()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Plugged in, but not charging"
+        let mins = max(1, Int(Date().timeIntervalSince(stalledSince ?? Date()) / 60))
+        alert.informativeText = """
+        Your Mac has been on power for \(mins) minutes at \(b.percent)% without charging. batt, which runs \
+        the charge limit, paused charging (this can happen after the Mac sleeps).
+
+        Resume Charging charges to your limit now and stops batt turning charging off before sleep, \
+        so it doesn't happen again.
+        """
+        alert.addButton(withTitle: "Resume Charging")
+        alert.addButton(withTitle: "Turn Off Charge Limit")
+        alert.addButton(withTitle: "Ignore")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: resumeCharging()
+        case .alertSecondButtonReturn: battCommand(["limit", "100"])
+        default: break
+        }
+    }
+
+    @objc func resumeCharging() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            if Batt.status()?.cutsBeforeSleep == true { _ = Batt.exec(["disable-charging-pre-sleep", "disable"]) }
+            let ok = Batt.exec(["charge", "now"])
+            DispatchQueue.main.async {
+                if !ok { NSSound.beep() }
+                // Start the clock again: if it still isn't charging in a couple of minutes, warn again.
+                self.stalledSince = nil
+                self.stallWarned = false
+                self.refresh()
+            }
+        }
     }
 
     func refresh() {
@@ -697,7 +773,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.secondaryLabelColor]))
             let head = info(m, "")
             head.attributedTitle = title
-            info(m, chargeStatus(b, batt))
+            if isStalled && b.onAC && !b.charging {
+                let warn = info(m, "")
+                warn.attributedTitle = NSAttributedString(string: "⚠︎ Plugged In but Not Charging",
+                    attributes: [.font: NSFont.menuFont(ofSize: 0).bold, .foregroundColor: NSColor.systemRed])
+                add(m, "Resume Charging", #selector(resumeCharging))
+            } else {
+                info(m, chargeStatus(b, batt))
+            }
             info(m, "Power Source: \(b.onAC ? "Power Adapter" : "Battery")")
             m.addItem(.separator())
         }
